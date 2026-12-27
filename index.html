@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Leh Mountain Express</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#101c31;font-family:Impact,'Arial Black',sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 3px #000}.top{position:absolute;top:16px;left:18px;right:18px;display:flex;justify-content:space-between;align-items:flex-start}.brand{font-size:clamp(14px,2.1vw,25px);letter-spacing:1px;color:#ffe16b}.brand small{display:block;font:700 10px Arial;letter-spacing:3px;color:#fff}.meter{width:min(210px,32vw);text-align:right}.meter .label{font:900 11px Arial;letter-spacing:2px}.bar{height:10px;margin-top:6px;border:2px solid #fff;border-radius:8px;background:#1d3552;overflow:hidden}.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ffcf40,#f75e32)}
+#speed{position:absolute;right:24px;bottom:20px;text-align:right}.speednum{font-size:clamp(38px,7vw,78px);line-height:.8}.speednum span{font:900 12px Arial;letter-spacing:2px}.gear{margin-top:8px;font:900 12px Arial;letter-spacing:2px;color:#ffe16b}
+#route{position:absolute;left:18px;bottom:28px;width:150px}.routebox{height:84px;border-left:3px solid rgba(255,255,255,.7);position:relative}.routebox:before{content:'';position:absolute;left:-8px;top:12px;width:13px;height:13px;border-radius:50%;background:#ffe16b;border:2px solid #fff}.routebox:after{content:'';position:absolute;left:-5px;bottom:5px;width:7px;height:7px;border-radius:50%;background:#fff}.routebox i{position:absolute;left:-2px;width:40px;height:3px;background:rgba(255,255,255,.7);transform:rotate(-35deg);top:38px}.routebox span{position:absolute;left:22px;bottom:0;font:900 10px Arial;letter-spacing:1px}.routebox b{position:absolute;left:22px;top:5px;font-size:13px;color:#ffe16b}
+#controls{position:absolute;inset:auto 0 20px;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}.btn{width:72px;height:72px;border:2px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(10,23,40,.25);color:#fff;display:grid;place-items:center;font-size:30px;pointer-events:auto;user-select:none;touch-action:none}.lefts,.rights{display:flex;gap:10px}.btn:active,.btn.active{background:rgba(255,209,70,.55);border-color:#ffe16b}.gas{background:rgba(217,62,33,.45);border-color:#fff}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,rgba(7,18,33,.82),rgba(7,18,33,.12));z-index:5}.card{width:min(500px,88vw);color:#fff;text-align:center}.eyebrow{font:900 12px Arial;letter-spacing:5px;color:#ffe16b}.card h1{font-size:clamp(44px,9vw,86px);line-height:.82;margin:14px 0 18px;text-transform:uppercase;text-shadow:0 5px 0 #b64b27}.card p{font:700 14px Arial;line-height:1.6;margin:0 auto 24px;color:#dce7ef}.card button{pointer-events:auto;border:0;border-radius:3px;padding:15px 32px;background:#ffd34d;color:#2b2b23;font:900 16px Arial;letter-spacing:2px;box-shadow:0 6px 0 #ca7435;cursor:pointer}.card button:active{transform:translateY(4px);box-shadow:0 2px 0 #ca7435}.hidden{display:none!important}
+@media(pointer:fine){.btn{opacity:.45}.btn:hover{opacity:.9}}
+@media(max-width:700px){#route{bottom:106px}.speednum{font-size:42px}#speed{bottom:112px}.top{top:10px}.btn{width:58px;height:58px}.meter{width:130px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="top"><div class="brand">LEH EXPRESS<small>HIMALAYAN ROUTE 3</small></div><div class="meter"><div class="label">DISTANCE <span id="dist">0</span>/12 KM</div><div class="bar"><i id="progress"></i></div></div></div>
+<div id="route"><div class="routebox"><i></i><b>MANALI</b><span>LEH • 12 KM</span></div></div>
+<div id="speed"><div class="speednum"><b id="speednum">0</b><span> KM/H</span></div><div class="gear">GEAR <span id="gear">N</span></div></div>
+<div id="controls"><div class="lefts"><div class="btn" data-key="left">◀</div><div class="btn" data-key="right">▶</div></div><div class="rights"><div class="btn" data-key="brake">▼</div><div class="btn gas" data-key="gas">▲</div></div></div></div>
+<div id="overlay"><div class="card"><div class="eyebrow">THE HIMALAYAN CHALLENGE</div><h1>Leh<br>Mountain Express</h1><p>Drive the old highway. Dodge traffic, avoid the cliffs, and reach Leh before your engine overheats.</p><button id="start">START ENGINE</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,DPR;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const keys={};let running=false,won=false,crashed=false,time=0,roadX=0,speed=0,distance=0,heat=0,shake=0;
+const bus={x:0,y:.78,w:52,h:96};let traffic=[],checkpoints=[300,680,1050,1400,1800],passed=new Set(),particles=[];
+function reset(){speed=0;distance=0;heat=0;roadX=0;bus.x=0;traffic=[];particles=[];passed=new Set();crashed=false;won=false;time=0}
+for(let i=0;i<12;i++) traffic.push({z:1+i*.34,lane:(i%3-1)*.48,y:0,dir:i%4===0?1:0,hit:false});
+function keydown(e){if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','a','d','w','s'].includes(e.key))e.preventEvent;keys[e.key.toLower]=true;if(e.key===' '&&(!running||crashed||won)){start()}}addEventListener('keydown',keydown);addEventListener('keyup',e=>keys[e.key.toLower]=false);
+document.querySelectorAll('.btn').forEach(b=>{const k=b.dataset.key;function on(e){e.preventDefault();keys[k]=true;b.classList.add('active')}function off(e){e.preventDefault();keys[k]=false;b.classList.remove('active')}b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off)});
+function start(){reset();running=true;document.getElementById('overlay').classList.add('hidden')}
+document.getElementById('start').addEventListener('click',start);
+function project(z,lane){const horizon=H*.27,scale=1-Math.max(0,Math.min(1,z))*0.84;const yy=horizon+(H-horizon)*(1-Math.max(0,Math.min(1,z)));const roadW=(W*.12)+(W*.58)*z;let curve=Math.sin((distance+z*1800)*.0012)*roadW*.34+roadX*roadW*.16;return{x:W/2+curve+lane*roadW*.29,y:yy,scale:.15+.95*z,roadW}}
+function drawMountain(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#76a7b7');g.addColorStop(.38,'#d7b887');g.addColorStop(.65,'#6e8e65');g.addColorStop(1,'#384c32');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+// sun
+ctx.fillStyle='rgba(255,239,173,.9)';ctx.beginPath();ctx.arc(W*.78,H*.15,28,0,7);ctx.fill();
+// far mountain layers
+ctx.fillStyle='#607f82';ctx.beginPath();ctx.moveTo(0,H*.38);for(let x=0;x<=W;x+=W/8){let y=H*.31-Math.sin(x*.013)*H*.07-Math.abs(x-W*.65)*.00008*H;ctx.lineTo(x,y)}ctx.lineTo(W,H*.43);ctx.lineTo(0,H*.43);ctx.fill();
+ctx.fillStyle='#c8d0ca';ctx.beginPath();ctx.moveTo(0,H*.38);ctx.lineTo(W*.14,H*.19);ctx.lineTo(W*.25,H*.34);ctx.lineTo(W*.43,H*.14);ctx.lineTo(W*.58,H*.34);ctx.lineTo(W*.75,H*.12);ctx.lineTo(W*.89,H*.34);ctx.lineTo(W,H*.25);ctx.lineTo(W,H*.43);ctx.lineTo(0,H*.43);ctx.fill();
+ctx.fillStyle='#7f9190';ctx.beginPath();ctx.moveTo(0,H*.42);ctx.lineTo(W*.18,H*.28);ctx.lineTo(W*.32,H*.43);ctx.lineTo(W*.52,H*.25);ctx.lineTo(W*.68,H*.42);ctx.lineTo(W*.84,H*.27);ctx.lineTo(W,H*.39);ctx.lineTo(W,H*.48);ctx.lineTo(0,H*.48);ctx.fill();
+// snow streak highlights
+ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.moveTo(W*.43,H*.14);ctx.lineTo(W*.39,H*.23);ctx.lineTo(W*.44,H*.21);ctx.lineTo(W*.49,H*.29);ctx.fill();ctx.beginPath();ctx.moveTo(W*.75,H*.12);ctx.lineTo(W*.71,H*.21);ctx.lineTo(W*.77,H*.19);ctx.lineTo(W*.81,H*.28);ctx.fill();}
+function road(){const horizon=H*.27;let seg=distance*.012;ctx.beginPath();for(let i=0;i<=70;i++){let z=i/70,y=horizon+(H-horizon)*z;let rw=W*.12+(W*.58)*z;let curve=Math.sin((distance+z*1800)*.0012)*rw*.34+roadX*rw*.16;let x=W/2+curve;if(i===0)ctx.moveTo(x-rw/2,y);else ctx.lineTo(x-rw/2,y)}for(let i=70;i>=0;i--){let z=i/70,y=horizon+(H-horizon)*z,rw=W*.12+(W*.58)*z,curve=Math.sin((distance+z*1800)*.0012)*rw*.34+roadX*rw*.16,x=W/2+curve;ctx.lineTo(x+rw/2,y)}ctx.closePath();ctx.fillStyle='#5b5b4b';ctx.fill();
+// shoulders
+ctx.strokeStyle='#cdd0b8';ctx.lineWidth=Math.max(5,W*.012);ctx.stroke();ctx.strokeStyle='#b34732';ctx.lineWidth=2;ctx.beginPath();for(let side of [-1,1]){for(let i=0;i<=70;i++){let z=i/70,y=horizon+(H-horizon)*z,rw=W*.12+(W*.58)*z,curve=Math.sin((distance+z*1800)*.0012)*rw*.34+roadX*rw*.16,x=W/2+curve+side*rw/2;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}}ctx.stroke();
+// road dashes
+for(let i=0;i<20;i++){let z=((i/20+((distance*.0007)%1))%1);let p=project(z,0);let pw=p.roadW*.012,ph=5+p.scale*12;ctx.fillStyle='#e6dba7';ctx.fillRect(p.x-pw/2,p.y-ph/2,pw,ph)}
+// roadside prayer flags
+for(let i=0;i<8;i++){let z=((i/8+(distance*.00018)%1)%1),side=i%2?-1:1,p=project(z,side*1.0);ctx.fillStyle='#eee';ctx.fillRect(p.x,p.y-p.scale*60,2*p.scale,60*p.scale);let colors=['#e65b46','#4a90a8','#f2cd63','#3d7b52'];ctx.fillStyle=colors[i%4];ctx.fillRect(p.x,p.y-p.scale*55,18*p.scale,10*p.scale)}}
+function drawBus(x,y,scale,enemy=false){ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);if(enemy){ctx.scale(.85,.85)}ctx.rotate(enemy?.04:-roadX*.08);ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=12*scale;ctx.shadowOffsetY=7*scale;
+// wheels
+ctx.fillStyle='#171a19';ctx.fillRect(-33,-28,10,22);ctx.fillRect(23,-28,10,22);ctx.fillRect(-33,33,10,22);ctx.fillRect(23,33,10,22);
+ctx.fillStyle=enemy?'#c8b28c':'#e8a52f';roundRect(-38,-48,76,96,8);ctx.fill();ctx.strokeStyle='#7f5a25';ctx.lineWidth=3;ctx.stroke();
+ctx.fillStyle=enemy?'#4f6d73':'#c72f22';ctx.fillRect(-34,-38,68,18);ctx.fillStyle='#e7f1df';ctx.fillRect(-29,-34,58,10);ctx.fillStyle='#263743';ctx.fillRect(-31,-4,62,28);ctx.fillStyle='#9db8bb';ctx.fillRect(-27,0,54,18);
+// windows/decals
+ctx.fillStyle='#f1c85c';ctx.fillRect(-29,-43,58,5);ctx.fillStyle='#5a4428';ctx.font='900 7px Arial';ctx.textAlign='center';ctx.fillText(enemy?'': 'MANALI — LEH',0,-41);
+if(!enemy){ctx.fillStyle='#fff5c4';ctx.fillRect(-28,35,10,5);ctx.fillRect(18,35,10,5);ctx.fillStyle='#4a2419';ctx.fillRect(-8,30,16,13)}ctx.restore();}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function endGame(win){running=false;won=win;crashed=!win;let o=document.getElementById('overlay'),c=o.querySelector('.card');o.classList.remove('hidden');c.querySelector('.eyebrow').textContent=win?'JOURNEY COMPLETE':'ROUTE ENDED';c.querySelector('h1').innerHTML=win?'You<br>Made It':'Bus<br>Wrecked';c.querySelector('p').textContent=win?'Leh reached after '+Math.round(distance)+' km of Himalayan road.':'You covered '+Math.round(distance)+' km. The mountain got the better of this one.';c.querySelector('button').textContent=win?'DRIVE AGAIN':'TRY AGAIN'}
+function update(dt){if(!running)return;time+=dt;let gas=keys.ArrowUp||keys.w||keys.gas,brake=keys.ArrowDown||keys.s||keys.brake,left=keys.ArrowLeft||keys.a||keys.left,right=keys.ArrowRight||keys.d||keys.right;if(gas)speed=Math.min(128,speed+42*dt);else speed=Math.max(0,speed-18*dt);if(brake)speed=Math.max(0,speed-70*dt);let steer=(left?-1:0)+(right?1:0);roadX+=steer*dt*(.65+speed/100);roadX=Math.max(-1.25,Math.min(1.25,roadX));distance+=speed*dt*.035;heat+=speed>100?dt*3:speed>80?dt*1.2:-dt*.8;heat=Math.max(0,Math.min(100,heat));if(Math.abs(roadX)>1.05&&speed>35){speed-=150*dt;shake=8;if(Math.random()<.08)particles.push({x:W/2+roadX*W*.35,y:H*.8,vx:(Math.random()-1)*70,vy:-30-70*Math.random(),life:1})}
+if(distance>1200){endGame(true)}for(let t of traffic){t.z-=speed*dt*.00058;if(t.z<-.12){t.z=1.1+Math.random()*.8;t.lane=(Math.random()*3-1)*.48;t.hit=false}let p=project(t.z,t.lane),b=project(.78,bus.x/.5);if(t.z>.68&&t.z<.88&&Math.abs(p.x-b.x)<50&&Math.abs(p.y-b.y)<72&&!t.hit){t.hit=true;speed*=.25;shake=12;endGame(false)}}if(heat>=100&&speed>0){speed-=15*dt}
+particles=particles.filter(p=>p.life>0);for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt*1.5}}
+function draw(){ctx.save();if(shake>0){ctx.translate((Math.random()-1)*shake,(Math.random()-1)*shake*.5);shake*=.85}drawMountain();road();traffic.sort((a,b)=>a.z-b.z);for(let t of traffic){if(t.z>.02&&t.z<1.1){let p=project(t.z,t.lane);drawBus(p.x,p.y,p.scale*(.75+t.z*.25),true)}}let bx=W/2+roadX*W*.12;let by=H*.78;drawBus(bx,by,Math.max(.75,W/1280),false);ctx.restore();for(let p of particles){ctx.fillStyle='rgba(220,190,120,'+p.life+')';ctx.beginPath();ctx.arc(p.x,p.y,3+p.life*5,0,7);ctx.fill()}
+let h=document.getElementById('heat');document.getElementById('dist').textContent=Math.floor(distance/100);document.getElementById('progress').style.width=Math.min(100,distance/12)+'%';document.getElementById('speednum').textContent=Math.round(speed);document.getElementById('gear').textContent=speed<3?'N':speed<48?'1':speed<82?'2':'3'}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
